@@ -1,17 +1,30 @@
 import { corsHeaders, handleOptions } from './_cors'
+import { requireHq } from './_indexAuth'
 import type { Handler, HandlerEvent } from '@netlify/functions'
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY ?? ''
 
+const MAX_TITLE = 300
+
 export const handler: Handler = async (event: HandlerEvent) => {
+  const origin = event.headers['origin']
+  if (event.httpMethod === 'OPTIONS') return handleOptions(origin)
+  const cors = corsHeaders(origin)
   if (event.httpMethod !== 'POST') {
-    return { statusCode: 405, body: 'Method not allowed' }
+    return { statusCode: 405, headers: cors, body: 'Method not allowed' }
   }
+
+  // Without this anyone on the internet could spend the Anthropic key through this endpoint.
+  const auth = await requireHq(event)
+  if (!auth.ok) return { statusCode: auth.status, headers: cors, body: JSON.stringify({ error: auth.error }) }
 
   try {
     const { title } = JSON.parse(event.body ?? '{}') as { title?: string }
-    if (!title) {
-      return { statusCode: 400, body: JSON.stringify({ error: 'title required' }) }
+    if (!title || typeof title !== 'string') {
+      return { statusCode: 400, headers: cors, body: JSON.stringify({ error: 'title required' }) }
+    }
+    if (title.length > MAX_TITLE) {
+      return { statusCode: 400, headers: cors, body: JSON.stringify({ error: 'title too long' }) }
     }
 
     const prompt = `אתה כותב סיכומי מאמרים בעברית עבור ארגון התנדבות בישראל בשם "שכן טוב" שמפעיל סניפי חלוקת מזון ובתי קפה קהילתיים.
@@ -34,15 +47,15 @@ export const handler: Handler = async (event: HandlerEvent) => {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-haiku-4-5-20251001',
+        model: 'claude-haiku-5-5',
         max_tokens: 1024,
         messages: [{ role: 'user', content: prompt }],
       }),
     })
 
     if (!res.ok) {
-      const errText = await res.text()
-      return { statusCode: 502, body: JSON.stringify({ error: 'AI error', detail: errText }) }
+      console.error('summarize-article: Anthropic error', res.status, await res.text())
+      return { statusCode: 502, headers: cors, body: JSON.stringify({ error: 'AI error' }) }
     }
 
     const data = await res.json() as { content: Array<{ type: string; text: string }> }
@@ -50,10 +63,11 @@ export const handler: Handler = async (event: HandlerEvent) => {
 
     return {
       statusCode: 200,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...cors, 'Content-Type': 'application/json' },
       body: JSON.stringify({ summary }),
     }
   } catch (e) {
-    return { statusCode: 500, body: JSON.stringify({ error: String(e) }) }
+    console.error('summarize-article failed', e)
+    return { statusCode: 500, headers: cors, body: JSON.stringify({ error: 'server error' }) }
   }
 }
