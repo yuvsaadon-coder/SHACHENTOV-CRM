@@ -20,6 +20,10 @@ export interface FileTextRow {
   scanned?: boolean
   error?: string | null
   note?: string | null
+  summary?: string
+  topics?: string[]
+  docType?: string
+  date?: string
 }
 
 const placesOf = (f: FileTextRow) => (f.places ?? []).slice(0, 3).map((p) => p.label).filter(Boolean).join('; ') || f.sourceLabel || ''
@@ -33,7 +37,10 @@ export function fileStatus(f: FileTextRow): string {
 
 export function catalogBlock(files: FileTextRow[]): string {
   if (files.length === 0) return ''
-  const lines = files.slice(0, MAX_CATALOG_LINES).map((f) => `— ${f.name ?? 'קובץ'} (${placesOf(f)}) — ${fileStatus(f)}`)
+  const lines = files.slice(0, MAX_CATALOG_LINES).map((f) => {
+    const gist = f.summary ? ` | ${[f.docType, f.date].filter(Boolean).join(' ')}${f.docType || f.date ? ': ' : ''}${f.summary.slice(0, 240)}${f.topics?.length ? ` [${f.topics.join(', ')}]` : ''}` : ''
+    return `— ${f.name ?? 'קובץ'} (${placesOf(f)}) — ${fileStatus(f)}${gist}`
+  })
   return `קטלוג הקבצים שהמערכת מכירה (${files.length}):\n${lines.join('\n')}`
 }
 
@@ -42,7 +49,7 @@ export interface FileExcerpts { text: string; omitted: number; used: number }
 export function fileExcerpts(files: FileTextRow[], question: string, history: string[], budget = FILES_BUDGET): FileExcerpts {
   const docs: RetrievalDoc[] = files
     .filter((f) => f.text && f.text.length > 0)
-    .map((f) => ({ id: `${f.name}|${placesOf(f)}`, title: f.name ?? 'קובץ', label: placesOf(f), text: f.text! }))
+    .map((f) => ({ id: `${f.name}|${placesOf(f)}`, title: f.name ?? 'קובץ', label: placesOf(f), text: f.summary ? `${f.docType ?? ''} ${(f.topics ?? []).join(' ')} ${f.summary}\n${f.text}` : f.text! }))
   const sel = selectWithinBudget(rankChunks(docs, queryTokens(question, history)), budget, 10)
   const text = groupByDoc(sel.chosen)
     .map((g) => `מתוך קובץ ${g.title} (${g.label}):\n${g.chunks.map((c) => c.text).join('\n…\n')}`)

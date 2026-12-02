@@ -8,6 +8,7 @@ import { schedule } from '@netlify/functions'
 import { getFirestore } from 'firebase-admin/firestore'
 import { initFirebase } from './_indexAuth'
 import { runIndex } from './_indexRunner'
+import { summarizeMissing } from './_summarize'
 import staticFiles from './_staticFiles.json'
 
 export const handler = schedule('*/15 * * * *', async () => {
@@ -16,9 +17,11 @@ export const handler = schedule('*/15 * * * *', async () => {
   try {
     initFirebase()
     const r = await runIndex(getFirestore(), origin, staticFiles as string[], {
-      ocr: false, onlyScanned: false, force: false, budgetMs: 20_000, concurrency: 3,
+      ocr: false, onlyScanned: false, force: false, budgetMs: 10_000, concurrency: 3,
     })
     console.log('index-files-scheduled', JSON.stringify(r))
+    const sm = await summarizeMissing(getFirestore(), 12_000, 3)
+    console.log('summaries', JSON.stringify(sm))
   } catch (err) {
     console.error('index-files-scheduled failed', err)
   }
