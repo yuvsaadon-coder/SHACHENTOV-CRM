@@ -20,7 +20,7 @@ const SCOPE_OPTIONS: { key: ScopeKey; label: string; description: string }[] = [
 const DEFAULT_SCOPES: ScopeKey[] = ['hq', 'research', 'global', 'branch']
 
 export function HQChatPage() {
-  const { firebaseUser, appUser, isManager } = useAuth()
+  const { firebaseUser, appUser } = useAuth()
   const { toast } = useToast()
   const { status: fileStatus, busy: indexing, refresh: refreshFiles, runAll, runOcr } = useFileIndex()
   const [indexNote, setIndexNote] = useState('')
@@ -75,16 +75,16 @@ export function HQChatPage() {
     }
   }
 
-  // On opening the page: show what the bot has read, and let a manager bring it up to date once.
+  // On opening the page: show what the bot has read and bring it up to date once (the server also does this every 15 minutes by itself).
   useEffect(() => {
     void refreshFiles().then((st) => {
-      if (st && st.pending > 0 && isManager && !autoRan.current) {
+      if (st && st.pending > 0 && !autoRan.current) {
         autoRan.current = true
         void updateFiles(true)
       }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isManager])
+  }, [])
 
   const toggleScope = (key: ScopeKey) => {
     setScopes((prev) =>
