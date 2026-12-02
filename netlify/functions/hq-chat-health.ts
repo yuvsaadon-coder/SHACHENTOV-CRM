@@ -1,6 +1,6 @@
 /**
- * Diagnostic for the HQ chatbot. Open in a browser while logged out:
- *   https://<site>/.netlify/functions/hq-chat-health
+ * Diagnostic for the HQ chatbot. HQ staff only (it makes a paid 1-token Anthropic call, so it
+ * must not be open to the public): POST with the signed-in user's ID token as a Bearer header.
  *
  * Reports which of the chatbot's three dependencies are actually configured on
  * Netlify, so "the bot doesn't answer" resolves to a specific cause instead of
@@ -9,10 +9,13 @@
 import type { Handler } from '@netlify/functions'
 import { cert, initializeApp, getApps } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
+import { requireHq } from './_indexAuth'
 
 type Check = { name: string; ok: boolean; detail: string }
 
-export const handler: Handler = async () => {
+export const handler: Handler = async (event) => {
+  const auth = await requireHq(event)
+  if (!auth.ok) return { statusCode: auth.status, body: JSON.stringify({ error: auth.error }) }
   const checks: Check[] = []
 
   // 1. Firebase service account
@@ -23,7 +26,7 @@ export const handler: Handler = async () => {
     try {
       const parsed = JSON.parse(rawSa) as { project_id?: string }
       if (getApps().length === 0) initializeApp({ credential: cert(parsed as Record<string, string>) })
-      checks.push({ name: 'FIREBASE_SERVICE_ACCOUNT', ok: true, detail: `פרויקט ${parsed.project_id ?? '?'}` })
+      checks.push({ name: 'FIREBASE_SERVICE_ACCOUNT', ok: true, detail: 'מוגדר ותקין' })
     } catch (e) {
       checks.push({
         name: 'FIREBASE_SERVICE_ACCOUNT',
@@ -63,13 +66,13 @@ export const handler: Handler = async () => {
           'anthropic-version': '2023-06-01',
         },
         body: JSON.stringify({
-          model: 'claude-sonnet-5',
+          model: 'claude-haiku-5-5',
           max_tokens: 1,
           messages: [{ role: 'user', content: 'hi' }],
         }),
       })
       if (res.ok) {
-        checks.push({ name: 'ANTHROPIC_API_KEY', ok: true, detail: 'המפתח תקין ו-claude-sonnet-5 זמין' })
+        checks.push({ name: 'ANTHROPIC_API_KEY', ok: true, detail: 'המפתח תקין ו-claude-haiku-5-5 זמין' })
       } else {
         const body = await res.text()
         let detail = body

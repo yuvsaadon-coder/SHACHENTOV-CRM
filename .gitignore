@@ -29,3 +29,4 @@ serviceAccountKey.json
 firestore-debug.log
 firebase-debug.log
 ui-debug.log
+base64-backup*.json

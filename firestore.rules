@@ -72,9 +72,14 @@ service cloud.firestore {
     // ── Knowledge ────────────────────────────────────────────────────────────
     match /hq_knowledge/{id}       { allow read: if isHQ();    allow write: if isAdmin(); }
     match /knowledge_articles/{id} { allow read: if isAuthed(); allow write: if isAdmin(); }
+    // HQ edits everything (it also mirrors HQ/research items here). A coordinator writes only
+    // items of their own branches.
     match /knowledgeItems/{id} {
-      allow read:  if isAuthed();
-      allow write: if isCoordinator() || isHQ();
+      allow read:   if isAuthed();
+      allow create: if isHQ() || (isCoordinator() && coordinatesBranch(request.resource.data.get('branchId', '')));
+      allow update: if isHQ() || (isCoordinator() && coordinatesBranch(resource.data.get('branchId', ''))
+                                   && coordinatesBranch(request.resource.data.get('branchId', '')));
+      allow delete: if isHQ() || (isCoordinator() && coordinatesBranch(resource.data.get('branchId', '')));
     }
 
     // ── HQ Knowledge Base (new collections) ─────────────────────────────────
@@ -163,8 +168,11 @@ service cloud.firestore {
     // Token lookup docs — read/write only by coordinators managing that branch,
     // and by HQ. The public page uses the Admin SDK so it bypasses these rules.
     match /volunteer_tokens/{token} {
-      allow read:   if isHQ() || isCoordinator();
-      allow write:  if isHQ() || isCoordinator();
+      allow read:   if isHQ() || (isCoordinator() && coordinatesBranch(resource.data.get('branchId', '')));
+      allow create: if isHQ() || (isCoordinator() && coordinatesBranch(request.resource.data.get('branchId', '')));
+      allow update: if isHQ() || (isCoordinator() && coordinatesBranch(resource.data.get('branchId', ''))
+                                   && coordinatesBranch(request.resource.data.get('branchId', '')));
+      allow delete: if isHQ() || (isCoordinator() && coordinatesBranch(resource.data.get('branchId', '')));
     }
 
     // Shifts — coordinators manage their own branches; HQ reads all.
