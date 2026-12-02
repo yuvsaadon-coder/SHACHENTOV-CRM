@@ -12,6 +12,36 @@ const BLANK_PDF = new TextEncoder().encode(
   '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R/Size 4>>\n%%EOF',
 )
 
+describe('files whose name has no extension (titles like "פורמט לספק — ביצים")', () => {
+  it('is recognised by its bytes: Word, Excel and PDF', async () => {
+    expect((await extractText(asset('templates/hafifa-hila.docx'), 'תיק חפיפה — רכז')).kind).toBe('docx')
+    expect((await extractText(asset('templates/חלוקת-ירושלים.xlsx'), 'פורמט לספק — ביצים')).kind).toBe('xlsx')
+    const pdf = await extractText(asset('templates/מסמך-חפיפה.pdf'), 'מסמך חפיפה')
+    expect(pdf.kind).toBe('pdf')
+    expect(pdf.text).toContain('סלי')
+  })
+
+  it('treats extension-less plain text as text and unknown binary as unsupported', async () => {
+    expect((await extractText(new TextEncoder().encode('שלום עולם'), 'הערה')).kind).toBe('text')
+    expect((await extractText(new Uint8Array([0, 1, 2, 3, 4, 5]), 'בינארי')).kind).toBe('unsupported')
+  })
+})
+
+describe('PDF on Node 20, which has no Promise.withResolvers', () => {
+  it('still reads the PDF', async () => {
+    const P = Promise as unknown as { withResolvers?: unknown }
+    const saved = P.withResolvers
+    delete P.withResolvers
+    try {
+      const r = await extractText(asset('templates/מסמך-חפיפה.pdf'), 'מסמך-חפיפה.pdf')
+      expect(r.kind).toBe('pdf')
+      expect(r.text).toContain('סלי')
+    } finally {
+      P.withResolvers = saved
+    }
+  })
+})
+
 describe('extractText on the real files of the system', () => {
   it('reads a Word document in Hebrew', async () => {
     const r = await extractText(asset('templates/hafifa-hila.docx'), 'hafifa-hila.docx')

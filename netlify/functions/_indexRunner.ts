@@ -14,7 +14,7 @@ const FETCH_TIMEOUT_MS = 20_000
 const MAX_ATTEMPTS = 2
 
 export interface StoredMeta {
-  key?: string; sourceHash?: string; error?: string | null; attempts?: number; places?: unknown; scanned?: boolean; ocrAttempted?: boolean
+  key?: string; sourceHash?: string; error?: string | null; attempts?: number; places?: unknown; scanned?: boolean; ocrAttempted?: boolean; extractorVersion?: number
 }
 
 /** Bytes of a file: inline data is decoded here; anything else only from the site or Firebase Storage. */
@@ -76,14 +76,17 @@ export async function ocrPdf(pdf: Uint8Array): Promise<string> {
 }
 
 export async function readMeta(db: Firestore): Promise<Map<string, StoredMeta>> {
-  const snap = await db.collection('file_texts').select('key', 'sourceHash', 'error', 'attempts', 'places', 'scanned', 'ocrAttempted').get()
+  const snap = await db.collection('file_texts').select('key', 'sourceHash', 'error', 'attempts', 'places', 'scanned', 'ocrAttempted', 'extractorVersion').get()
   return new Map(snap.docs.map((d) => [d.id, d.data() as StoredMeta]))
 }
+
+/** Bump when the extraction improves: files read by an older version are read again. */
+export const EXTRACTOR_VERSION = 2
 
 export const idOf = (e: FileEntry) => sha256(e.key)
 
 export const stateOf = (e: FileEntry, meta: StoredMeta | undefined): 'indexed' | 'failed' | 'pending' => {
-  if (!meta || meta.sourceHash !== e.sourceHash) return 'pending'
+  if (!meta || meta.sourceHash !== e.sourceHash || meta.extractorVersion !== EXTRACTOR_VERSION) return 'pending'
   if (meta.error) return (meta.attempts ?? 1) >= MAX_ATTEMPTS ? 'failed' : 'pending'
   return 'indexed'
 }
@@ -149,19 +152,19 @@ export async function runIndex(db: Firestore, siteOrigin: string, staticFiles: s
       await ref.set({
         ...base, kind: r.kind, text: r.text.slice(0, MAX_TEXT_CHARS), chars: Math.min(r.text.length, MAX_TEXT_CHARS),
         pages: r.pages ?? null, scanned: !!r.scanned, note: r.note ?? null, error: null, attempts: 0,
-        ocrAttempted: opts.ocr, indexedAt: FieldValue.serverTimestamp(),
+        ocrAttempted: opts.ocr, extractorVersion: EXTRACTOR_VERSION, indexedAt: FieldValue.serverTimestamp(),
       })
       done++
     } catch (err) {
       const prev = meta.get(idOf(e))
-      const attempts = (prev?.sourceHash === e.sourceHash ? (prev.attempts ?? 0) : 0) + 1
+      const attempts = (prev?.sourceHash === e.sourceHash && prev.extractorVersion === EXTRACTOR_VERSION ? (prev.attempts ?? 0) : 0) + 1
       const msg = (err instanceof Error ? err.message : String(err)).slice(0, 300)
       if (opts.onlyScanned) {
         // The earlier result (a scan with no text) stays; just record that OCR was tried and why it failed.
         await ref.set({ note: `זיהוי התווים נכשל: ${msg}`, ocrAttempted: true }, { merge: true })
       } else {
         await ref.set({
-          ...base, kind: 'unsupported', text: '', chars: 0, scanned: false, note: null, error: msg, attempts, ocrAttempted: false,
+          ...base, kind: 'unsupported', text: '', chars: 0, scanned: false, note: null, error: msg, attempts, ocrAttempted: false, extractorVersion: EXTRACTOR_VERSION,
           indexedAt: FieldValue.serverTimestamp(),
         })
       }

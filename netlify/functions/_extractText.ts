@@ -28,17 +28,42 @@ const extOf = (name: string) => (name.toLowerCase().match(/\.([a-z0-9]+)(?:\?.*)
 
 const startsWith = (b: Uint8Array, bytes: number[]) => bytes.every((v, i) => b[i] === v)
 
+const indexOfBytes = (hay: Uint8Array, needle: string, limit = 4_000_000): boolean => {
+  const n = Array.from(needle, (c) => c.charCodeAt(0))
+  const end = Math.min(hay.length, limit) - n.length
+  outer: for (let i = 0; i <= end; i++) {
+    for (let k = 0; k < n.length; k++) if (hay[i + k] !== n[k]) continue outer
+    return true
+  }
+  return false
+}
+
+/** Plain text has no NUL bytes and decodes as UTF-8 without replacement characters. */
+function looksLikeText(buf: Uint8Array): boolean {
+  const head = buf.subarray(0, 4096)
+  if (head.length === 0 || head.includes(0)) return false
+  return !new TextDecoder('utf-8').decode(head).includes('\uFFFD')
+}
+
+/**
+ * What a file is, judged by its bytes first and its name second. Names are often titles with no
+ * extension ("פורמט לספק — ביצים"), so the name alone cannot be trusted.
+ */
 export function detectKind(buf: Uint8Array, name: string): FileKind {
   const ext = extOf(name)
   if (startsWith(buf, [0x25, 0x50, 0x44, 0x46])) return 'pdf'
-  const zip = startsWith(buf, [0x50, 0x4b, 0x03, 0x04])
-  if (zip && ext === 'docx') return 'docx'
-  if (zip && ext === 'xlsx') return 'xlsx'
-  if (zip && ext === 'xlsm') return 'xlsx'
+  if (startsWith(buf, [0x50, 0x4b, 0x03, 0x04])) {
+    if (indexOfBytes(buf, 'word/document.xml')) return 'docx'
+    if (indexOfBytes(buf, 'xl/workbook.xml')) return 'xlsx'
+    if (ext === 'docx') return 'docx'
+    if (ext === 'xlsx' || ext === 'xlsm') return 'xlsx'
+    return 'unsupported'
+  }
   if (['txt', 'csv', 'md', 'tsv', 'json'].includes(ext)) return 'text'
   if (ext === 'pdf') return 'pdf'
   if (ext === 'docx') return 'docx'
   if (ext === 'xlsx') return 'xlsx'
+  if (!ext && looksLikeText(buf)) return 'text'
   return 'unsupported'
 }
 
@@ -86,10 +111,23 @@ interface PdfDocument {
   getPage: (n: number) => Promise<{ getTextContent: () => Promise<{ items: { str?: string; hasEOL?: boolean }[] }> }>
 }
 
+/** pdf.js calls Promise.withResolvers, which only exists from Node 22; the functions run on Node 20. */
+function ensureWithResolvers(): void {
+  const P = Promise as unknown as { withResolvers?: () => unknown }
+  if (typeof P.withResolvers === 'function') return
+  P.withResolvers = function <T>() {
+    let resolve!: (v: T | PromiseLike<T>) => void
+    let reject!: (e?: unknown) => void
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+    return { promise, resolve, reject }
+  }
+}
+
 let pdfjsPromise: Promise<PdfModule> | null = null
 
 /** pdf.js with its worker supplied in-process, so nothing is loaded from disk at run time. */
 function loadPdfjs(): Promise<PdfModule> {
+  ensureWithResolvers()
   pdfjsPromise ??= (async () => {
     // @ts-ignore — the worker module ships without type declarations
     const worker = await import('pdfjs-dist/legacy/build/pdf.worker.mjs')
@@ -100,6 +138,7 @@ function loadPdfjs(): Promise<PdfModule> {
 }
 
 async function pdfText(buf: Uint8Array): Promise<{ text: string; pages: number }> {
+  ensureWithResolvers()
   const pdfjs = await loadPdfjs()
   const task = pdfjs.getDocument({
     data: new Uint8Array(buf),
