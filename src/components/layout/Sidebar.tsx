@@ -16,6 +16,7 @@ const navGroups: NavGroup[] = [
       { to: '/reports', label: 'דיווחים רבעוניים', icon: '📈', adminOnly: false },
       { to: '/admin/report-questions', label: 'עריכת שאלות דיווח', icon: '📝', adminOnly: true },
       { to: '/admin/branches', label: 'פורטל רכזים', icon: '📋', adminOnly: true },
+      { to: '/volunteer-leads', label: 'פניות מתנדבים', icon: '🙋', adminOnly: false },
       { to: '/voting', label: 'סל המזון', icon: '🧺', adminOnly: false, votingOnly: true },
     ],
   },

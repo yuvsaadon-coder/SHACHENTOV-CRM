@@ -27,6 +27,8 @@ import { ReportQuestionsAdminPage } from './pages/admin/ReportQuestionsAdminPage
 import { UsersAdminPage } from './pages/admin/UsersAdminPage'
 import { AccountPage } from './pages/AccountPage'
 import { GuidePage } from './pages/GuidePage'
+import { VolunteerLeadsPage } from './pages/VolunteerLeadsPage'
+import { PortalLeads } from './pages/portal/PortalLeads'
 import { PortalGuide } from './pages/portal/PortalGuide'
 import { BranchesPage } from './pages/BranchesPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -100,6 +102,7 @@ export default function App() {
             {/* Volunteer scheduling is not ready for coordinators yet: kept, but not linked from anywhere. */}
             <Route path="hidden-volunteers" element={<PortalVolunteers />} />
             <Route path="branch" element={<PortalBranch />} />
+            <Route path="leads" element={<PortalLeads />} />
             <Route path="guide" element={<PortalGuide />} />
             <Route path="basket" element={<Suspense fallback={<Spinner size="lg" />}><VotingPortal /></Suspense>} />
           </Route>
@@ -127,6 +130,7 @@ export default function App() {
             <Route path="hq-knowledge" element={<HQKnowledgeShell />} />
             <Route path="partners-suppliers" element={<PartnersSuppliersShell />} />
             <Route path="hq-chat" element={<HQChatPage />} />
+            <Route path="volunteer-leads" element={<VolunteerLeadsPage />} />
             <Route path="admin/hierarchy" element={<HierarchySetupPage />} />
             <Route path="admin/branches" element={<BranchesAdminPage />} />
             <Route path="admin/knowledge" element={<KnowledgeAdminPage />} />

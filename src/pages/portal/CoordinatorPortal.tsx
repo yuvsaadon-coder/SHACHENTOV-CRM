@@ -10,6 +10,7 @@ export type PortalOutletContext = { branch: Branch }
 const NAV_ITEMS = [
   { to: '/portal/home',       label: 'בית',    icon: '🏠' },
   { to: '/portal/branch',     label: 'הסניף',  icon: '🏬' },
+  { to: '/portal/leads',      label: 'פניות',  icon: '🙋' },
   { to: '/portal/report',     label: 'דיווח',  icon: '📋' },
   { to: '/portal/basket',     label: 'סל',     icon: '🧺' },
   { to: '/portal/knowledge',  label: 'ידע',    icon: '📚' },

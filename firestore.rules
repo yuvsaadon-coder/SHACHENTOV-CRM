@@ -175,6 +175,17 @@ service cloud.firestore {
       allow delete: if isHQ() || (isCoordinator() && coordinatesBranch(resource.data.get('branchId', '')));
     }
 
+    // Volunteer inquiries from the branch sign-up forms (Google Forms). Written only by the server (sync and
+    // the leads-update function); HQ reads all, a coordinator reads the inquiries of their own branches.
+    match /volunteer_leads/{id} {
+      allow read:  if isHQ() || (isCoordinator() && coordinatesBranch(resource.data.get('branchId', '')));
+      allow write: if false;
+    }
+    match /lead_sources/{id} {
+      allow read:  if isHQ();
+      allow write: if false;
+    }
+
     // Shifts — coordinators manage their own branches; HQ reads all.
     match /shifts/{id} {
       allow read:   if isHQ() || (isCoordinator() && coordinatesBranch(resource.data.branchId));

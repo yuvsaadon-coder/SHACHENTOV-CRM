@@ -24,6 +24,14 @@
 [functions."index-files"]
   timeout = 26
 
+# Volunteer sign-ups: reading sheets + writing the follow-up back, and the AI insights.
+[functions."leads-sync-run"]
+  timeout = 26
+[functions."leads-insights"]
+  timeout = 26
+[functions."leads-update"]
+  timeout = 26
+
 # Basket survey: supplier quote analysis calls Claude.
 [functions."analyze-quote"]
   timeout = 26
