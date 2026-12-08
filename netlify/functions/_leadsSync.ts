@@ -5,8 +5,8 @@
  * Existing sheet columns are never modified. A lead's follow-up is never overwritten by a re-sync.
  */
 import { FieldValue, type Firestore } from 'firebase-admin/firestore'
-import { CRM_COLUMNS, colLetter, mapColumns, normPhone, parseRows, toMs, type ColumnMap, type ParsedLead } from './_leadsCore'
-import { readRows, sheetTitle, writeCells, type CellWrite } from './_leadsSheets'
+import { CRM_COLUMNS, areaFromSheetName, branchForArea, colLetter, mapColumns, normPhone, parseRows, toMs, type ColumnMap, type ParsedLead } from './_leadsCore'
+import { listSharedSpreadsheets, readRows, sheetTitle, writeCells, type CellWrite } from './_leadsSheets'
 
 export const DEFAULT_STATUS = 'הועבר לרכז'
 export const DEFAULT_NOTE = 'הועבר להמשך טיפול רכזים'
@@ -116,12 +116,34 @@ export async function syncSource(db: Firestore, id: string, src: SourceDoc, sinc
 }
 
 /** First run for a source reads the last two weeks; later runs read since the last sync (with a few days of overlap). */
+/** Registers every "טופס הצטרפות סניף X (Responses)" sheet shared with the server that is not registered yet. */
+export async function discoverSources(db: Firestore): Promise<{ added: string[]; unmatched: string[]; error?: string }> {
+  const out = { added: [] as string[], unmatched: [] as string[], error: undefined as string | undefined }
+  try {
+    const sheets = (await listSharedSpreadsheets()).filter((f) => areaFromSheetName(f.name))
+    const known = new Set((await db.collection('lead_sources').get()).docs.map((d) => (d.data() as SourceDoc).spreadsheetId))
+    const branches = (await db.collection('branches').get()).docs.map((d) => ({ id: d.id, name: String((d.data() as { name?: string }).name ?? '') }))
+    for (const f of sheets) {
+      if (known.has(f.id)) continue
+      const area = areaFromSheetName(f.name)!
+      const b = branchForArea(area, branches)
+      // never guess when unclear: register it switched off with the candidates, so nobody's inquiries land in the wrong branch
+      await db.collection('lead_sources').doc(`auto-${f.id.slice(0, 10)}`).set({ label: f.name.replace(/\s*\((Responses|תגובות)[^)]*\)\s*$/i, ''), spreadsheetId: f.id, branchId: b?.id ?? '', enabled: !!b && !b.ambiguous, needsReview: !b || b.ambiguous, auto: true })
+      ;(b && !b.ambiguous ? out.added : out.unmatched).push(f.name)
+    }
+  } catch (e) { out.error = e instanceof Error ? e.message : String(e) }
+  return out
+}
+
 export async function runLeadsSync(db: Firestore, opts: { days?: number; historical?: boolean } = {}): Promise<SyncResult[]> {
+  const disc = await discoverSources(db)
+  if (disc.error) console.error('lead source discovery:', disc.error)
+  else if (disc.added.length || disc.unmatched.length) console.log('lead sources found', JSON.stringify(disc))
   const snap = await db.collection('lead_sources').get()
   const results: SyncResult[] = []
   for (const d of snap.docs) {
     const s = d.data() as SourceDoc
-    if (s.enabled === false || !s.spreadsheetId) continue
+    if (s.enabled === false || !s.spreadsheetId || !s.branchId) continue
     const since = opts.days != null ? Date.now() - opts.days * DAY : s.lastSyncAtMs ? s.lastSyncAtMs - 5 * DAY : Date.now() - 14 * DAY
     results.push(await syncSource(db, d.id, s, since, !!opts.historical))
   }

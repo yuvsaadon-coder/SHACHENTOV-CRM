@@ -91,3 +91,24 @@ describe('imported history', () => {
     expect(s.byBranch[0]).toMatchObject({ total: 3, trackable: 1 })
   })
 })
+
+import { areaFromSheetName, branchForArea } from '../../netlify/functions/_leadsCore'
+describe('finding branch sheets', () => {
+  const branches = [
+    { id: 'f1', name: 'סלי מזון - ירושלים גילה' }, { id: 'y1', name: 'מועדון נוער - גילה' },
+    { id: 'f2', name: 'סלי מזון - ירושלים רמות' }, { id: 'y2', name: 'מועדון נוער - רמות' },
+    { id: 'f3', name: 'סלי מזון - בית שמש' }, { id: 'y3', name: 'מועדון נוער - קרית מנחם' },
+  ]
+  it('reads the area from the sheet name', () => {
+    expect(areaFromSheetName('טופס הצטרפות סניף גילה (Responses)')).toBe('גילה')
+    expect(areaFromSheetName('טופס הצטרפות סניף בית שמש (תגובות)')).toBe('בית שמש')
+    expect(areaFromSheetName('הרשמה לשבת (תגובות)')).toBeNull()
+    expect(areaFromSheetName('טופס הצטרפות סניף קרית מנחם')).toBeNull() // the form itself, not its responses
+  })
+  it('picks the food-basket branch and flags what is unclear', () => {
+    expect(branchForArea('בית שמש', branches)).toEqual({ id: 'f3', ambiguous: false })
+    expect(branchForArea('גילה', branches)).toEqual({ id: 'f1', ambiguous: false })
+    expect(branchForArea('קרית מנחם', branches)).toEqual({ id: 'y3', ambiguous: false })
+    expect(branchForArea('אילת', branches)).toBeNull()
+  })
+})

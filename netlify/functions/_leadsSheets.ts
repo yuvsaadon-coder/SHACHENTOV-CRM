@@ -55,3 +55,26 @@ export async function writeCells(id: string, title: string, writes: CellWrite[])
     })
   }
 }
+
+// ── finding the branches' response sheets by themselves ──
+let driveClient: JWT | null = null
+/** Spreadsheets that were shared with the service account (needs the Google Drive API enabled). */
+export async function listSharedSpreadsheets(): Promise<{ id: string; name: string }[]> {
+  if (!driveClient) {
+    const key = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT ?? '{}') as { client_email: string; private_key: string }
+    driveClient = new JWT({ email: key.client_email, key: key.private_key, scopes: ['https://www.googleapis.com/auth/drive.readonly'] })
+  }
+  const out: { id: string; name: string }[] = []
+  let page = ''
+  for (let i = 0; i < 10; i++) {
+    const t = (await driveClient.getAccessToken()).token
+    const q = encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false")
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name)&pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true${page ? `&pageToken=${page}` : ''}`, { headers: { Authorization: `Bearer ${t}` } })
+    const j = (await res.json()) as { files?: { id: string; name: string }[]; nextPageToken?: string; error?: { message?: string } }
+    if (!res.ok) throw new Error(/has not been used|disabled/i.test(j.error?.message ?? '') ? 'Google Drive API לא מופעל בפרויקט' : (j.error?.message ?? `HTTP ${res.status}`))
+    out.push(...(j.files ?? []))
+    if (!j.nextPageToken) break
+    page = j.nextPageToken
+  }
+  return out
+}

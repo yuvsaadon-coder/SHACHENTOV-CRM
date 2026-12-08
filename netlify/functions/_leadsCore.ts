@@ -123,3 +123,21 @@ export function colLetter(i: number): string {
   for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s
   return s
 }
+
+/** "טופס הצטרפות סניף גילה (Responses)" -> "גילה". Null when the sheet is not a branch sign-up form's responses. */
+export function areaFromSheetName(name: string): string | null {
+  const m = /הצטרפות\s+(?:סניף\s+|ל?סניף\s+)?(.+?)\s*(?:\((?:Responses|תגובות)[^)]*\)|[-–]\s*(?:Responses|תגובות))\s*$/i.exec(name.trim())
+  const a = m?.[1]?.trim()
+  return a || null
+}
+
+/** The branch a form belongs to: the one whose name ends with the area; food-basket branches win over clubs. Null if none or unclear. */
+export function branchForArea(area: string, branches: { id: string; name: string }[]): { id: string; ambiguous: boolean } | null {
+  const a = area.replace(/\s+/g, ' ').trim()
+  const hits = branches.filter((b) => (b.name.split(' - ').pop() ?? b.name).includes(a) || b.name.includes(a))
+  if (hits.length === 0) return null
+  const food = hits.filter((b) => b.name.startsWith('סלי מזון'))
+  if (food.length === 1) return { id: food[0].id, ambiguous: false }
+  if (hits.length === 1) return { id: hits[0].id, ambiguous: false }
+  return { id: (food[0] ?? hits[0]).id, ambiguous: true }
+}
