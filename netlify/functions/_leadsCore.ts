@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 export const CRM_COLUMNS = ['[CRM] סטטוס', '[CRM] טופל', '[CRM] הערה', '[CRM] עודכן', '[CRM] המשיך אחרי חודש'] as const
 
 export interface ColumnMap {
-  timestamp: number; name: number; phone: number; email: number; interests: number; car: number; heard: number
+  timestamp: number; /** the pre-filled "source" answer from a tracked link */ source: number; name: number; phone: number; email: number; interests: number; car: number; heard: number
   /** Columns the branch already fills by hand (e.g. "האם דיברתי איתה/ו?") - read-only for us. */
   manual: number[]
   /** [CRM] columns by field. -1 when the sheet does not have them yet. */
@@ -28,13 +28,14 @@ export function mapColumns(headers: string[]): ColumnMap {
   const interests = find(headers, (h) => h.includes('להתנדב') || h.includes('תחום'))
   const car = find(headers, (h) => h.includes('רכב'))
   const heard = find(headers, (h) => h.includes('הגעת') || h.includes('שמעת') || h.includes('איך הכרת'))
+  const source = find(headers, (h) => h === 'מקור' || h === 'מקור הגעה (אל תשנה)' || h === 'source' || h.startsWith('מקור (') )
   const crmIdx = (label: string) => headers.findIndex((h) => String(h).trim() === label)
   const crm = { status: crmIdx(CRM_COLUMNS[0]), handled: crmIdx(CRM_COLUMNS[1]), note: crmIdx(CRM_COLUMNS[2]), updated: crmIdx(CRM_COLUMNS[3]), monthCheck: crmIdx(CRM_COLUMNS[4]) }
   const manual = headers
     .map((h, i) => ({ h: norm(h), i }))
     .filter(({ h, i }) => h && !String(headers[i]).startsWith('[CRM]') && (h.includes('שיחה') || h.includes('דיברתי') || h.includes('יגיע') || h.includes('ת/יגיע') || h.includes('תשובת')))
     .map(({ i }) => i)
-  return { timestamp, name, phone, email, interests, car, heard, manual, crm }
+  return { timestamp, source, name, phone, email, interests, car, heard, manual, crm }
 }
 
 /** Google serial date (days since 1899-12-30, UTC) or a "d/m/yyyy hh:mm:ss" string -> ms. */
@@ -88,6 +89,8 @@ export interface ParsedLead {
   heard: string
   heardBucket: string
   sheetNote: string
+  /** from a tracked link (exact), as opposed to what the person remembered */
+  trackedSource: string
 }
 
 export function leadId(sourceId: string, submittedAtMs: number, phone: string): string {
@@ -112,6 +115,7 @@ export function parseRows(sourceId: string, rows: unknown[][], sinceMs: number):
       id: leadId(sourceId, ms, phone), row: i + 1, submittedAtMs: ms, name, phone, email: cell(r, cols.email),
       interests: cell(r, cols.interests), hasCar: cell(r, cols.car), heard, heardBucket: heardBucket(heard),
       sheetNote: cols.manual.map((c) => cell(r, c)).filter(Boolean).join(' | '),
+      trackedSource: cell(r, cols.source),
     })
   }
   return { leads, cols }

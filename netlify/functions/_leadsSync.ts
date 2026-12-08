@@ -71,14 +71,14 @@ export async function syncSource(db: Firestore, id: string, src: SourceDoc, sinc
       const base = { sourceId: id, branchId: src.branchId, sourceLabel: src.label, row: l.row, submittedAtMs: l.submittedAtMs, submittedAt: new Date(l.submittedAtMs) }
       if (!prev) {
         batch.set(ref, {
-          ...base, name: l.name, phone: l.phone, email: l.email, interests: l.interests, hasCar: l.hasCar, heard: l.heard, heardBucket: l.heardBucket,
+          ...base, name: l.name, phone: l.phone, email: l.email, interests: l.interests, hasCar: l.hasCar, heard: l.heard, heardBucket: l.heardBucket, trackedSource: l.trackedSource,
           sheetNote: l.sheetNote, status: DEFAULT_STATUS, handled: false, note: historical ? '' : DEFAULT_NOTE, statusHistory: historical ? [] : [{ status: DEFAULT_STATUS, atMs: Date.now(), by: 'מערכת' }],
           // history is for analysis only: not tracked, never flagged as stuck, never written back to the sheet
           historical, arrivedAtMs: null, monthCheck: null, createdAtMs: Date.now(), updatedAtMs: historical ? 0 : Date.now(), sheetWrittenAtMs: 0,
         })
         out.added++
       } else {
-        batch.update(ref, { ...base, sheetNote: l.sheetNote })
+        batch.update(ref, { ...base, sheetNote: l.sheetNote, trackedSource: l.trackedSource })
         out.updated++
       }
       if (++n >= 400) await flush()

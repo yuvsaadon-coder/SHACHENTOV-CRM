@@ -112,3 +112,17 @@ describe('finding branch sheets', () => {
     expect(branchForArea('אילת', branches)).toBeNull()
   })
 })
+
+import { buildTrackedLink } from '../lib/trackedLinks'
+describe('tracked links', () => {
+  it('adds utm tags and a pre-filled form answer', () => {
+    const u = new URL(buildTrackedLink({ url: 'https://example.org/join', channel: 'facebook', campaign: 'Winter Drive' }))
+    expect(u.searchParams.get('utm_source')).toBe('facebook')
+    expect(u.searchParams.get('utm_medium')).toBe('social')
+    expect(u.searchParams.get('utm_campaign')).toBe('winter-drive')
+    const f = new URL(buildTrackedLink({ url: 'https://docs.google.com/forms/d/e/abc/viewform', channel: 'event', campaign: 'qr1', formEntryId: '123456' }))
+    expect(f.searchParams.get('entry.123456')).toBe('event/qr1')
+    expect(f.searchParams.get('usp')).toBe('pp_url')
+  })
+  it('returns nothing for a broken address', () => { expect(buildTrackedLink({ url: 'not a url', channel: 'facebook' })).toBe('') })
+})

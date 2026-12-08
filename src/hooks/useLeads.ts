@@ -15,6 +15,7 @@ export interface Lead {
   hasCar?: string
   heard?: string
   heardBucket?: string
+  trackedSource?: string
   sheetNote?: string
   status: string
   handled: boolean

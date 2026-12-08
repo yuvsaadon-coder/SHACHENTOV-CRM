@@ -7,6 +7,8 @@ export interface LeadLite {
   submittedAtMs: number
   status?: string
   heardBucket?: string
+  /** exact channel from a tracked link, when the form had it */
+  trackedSource?: string
   arrivedAtMs?: number | null
   monthCheck?: string | null
   statusHistory?: { status: string; atMs: number }[]
@@ -70,7 +72,7 @@ export function computeStats(all: LeadLite[], days: number, now = Date.now(), br
     if (l.status === 'לא רלוונטי') funnel.irrelevant++
     if (l.status === 'לא ענה') funnel.noAnswer++
     }
-    const key = l.heardBucket || 'לא צוין'
+    const key = l.trackedSource ? `🔗 ${l.trackedSource.split('/')[0]}` : l.heardBucket || 'לא צוין'
     const a = src.get(key) ?? { total: 0, arrived: 0 }; a.total++; if (arrived) a.arrived++; src.set(key, a)
     const b = br.get(l.branchId) ?? { total: 0, trackable: 0, handled: 0, stuck: 0, arrived: 0 }; b.total++; if (!hist) b.trackable++; if (h) b.handled++; if (s) b.stuck++; if (arrived) b.arrived++; br.set(l.branchId, b)
     const first = hist ? undefined : (l.statusHistory ?? []).find((x) => isHandled(x.status))

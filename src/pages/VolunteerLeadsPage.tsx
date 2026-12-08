@@ -3,9 +3,10 @@ import { useToast } from '../context/ToastContext'
 import { useAllBranches } from '../hooks/useBranch'
 import { useLeadActions, useLeads } from '../hooks/useLeads'
 import { LeadList } from '../components/leads/LeadList'
+import { CHANNELS, buildTrackedLink } from '../lib/trackedLinks'
 import { PERIODS, computeStats, type PeriodKey } from '../lib/leadStats'
 
-type Tab = 'dash' | 'list' | 'ai'
+type Tab = 'dash' | 'list' | 'ai' | 'links'
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—')
 
 function Bar({ value, max, label, sub }: { value: number; max: number; label: string; sub?: string }) {
@@ -44,7 +45,7 @@ export function VolunteerLeadsPage() {
     toast(bad.length ? `חלק מהגיליונות נכשלו: ${bad.map((x) => `${x.source} (${x.error})`).join('; ')}` : `נמשכו ${r.results.reduce((a, x) => a + x.added, 0)} פניות חדשות`, bad.length ? 'error' : 'success')
   }
 
-  const tabs: { k: Tab; label: string }[] = [{ k: 'dash', label: 'דשבורד' }, { k: 'list', label: 'פניות' }, { k: 'ai', label: 'תובנות AI' }]
+  const tabs: { k: Tab; label: string }[] = [{ k: 'dash', label: 'דשבורד' }, { k: 'list', label: 'פניות' }, { k: 'ai', label: 'תובנות AI' }, { k: 'links', label: 'קישורי מעקב' }]
   const maxSrc = Math.max(1, ...s.bySource.map((x) => x.total))
   const funnel = [['פניות במעקב', s.trackable], ['נוצר קשר', s.funnel.contacted], ['שובצו', s.funnel.scheduled], ['הגיעו', s.funnel.arrived]] as const
 
@@ -63,7 +64,7 @@ export function VolunteerLeadsPage() {
         <div className="flex gap-1 rounded-full bg-gray-100 p-1" role="tablist">
           {tabs.map((t) => <button key={t.k} type="button" role="tab" aria-selected={tab === t.k} onClick={() => setTab(t.k)} className={`min-h-[44px] rounded-full px-4 text-sm ${tab === t.k ? 'bg-white font-semibold shadow-sm' : 'text-gray-600'}`}>{t.label}</button>)}
         </div>
-        {tab !== 'list' && (
+        {tab !== 'list' && tab !== 'links' && (
           <label className="flex items-center gap-2 text-sm text-gray-600">תקופה
             <select value={period} onChange={(e) => setPeriod(e.target.value as PeriodKey)} className="min-h-[44px] rounded-lg border border-gray-300 px-2">
               {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
@@ -72,7 +73,7 @@ export function VolunteerLeadsPage() {
         )}
       </div>
 
-      {loading ? <p className="text-gray-500">טוען…</p> : leads.length === 0 ? (
+      {tab === 'links' ? <TrackedLinks /> : loading ? <p className="text-gray-500">טוען…</p> : leads.length === 0 ? (
         <div className="rounded-xl bg-amber-50 p-6 text-amber-900">
           <p className="font-semibold">עדיין אין פניות במערכת.</p>
           <p className="mt-1 text-sm">לחץ "משוך עכשיו". אם זה נכשל, ההודעה תגיד מה חסר (הרשאה לגיליון, או הפעלת Google Sheets API).</p>
@@ -116,6 +117,39 @@ export function VolunteerLeadsPage() {
           </section>
         </div>
       )}
+    </div>
+  )
+}
+
+function TrackedLinks() {
+  const [url, setUrl] = useState('')
+  const [channel, setChannel] = useState<string>(CHANNELS[0].key)
+  const [campaign, setCampaign] = useState('')
+  const [entry, setEntry] = useState('')
+  const [copied, setCopied] = useState(false)
+  const link = buildTrackedLink({ url, channel, campaign, formEntryId: entry })
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { /* the text below can be selected by hand */ }
+  }
+  const field = 'min-h-[44px] w-full rounded-lg border border-gray-300 px-3'
+  return (
+    <div className="max-w-2xl space-y-4">
+      <p className="text-sm text-gray-700">כך יודעים בדיוק מאיפה הגיע כל מתנדב ותורם, בלי להסתמך על זיכרון. מכינים קישור נפרד לכל ערוץ, ומפרסמים אותו שם. באתר הנתונים מופיעים ב-Google Analytics (תחת "מקור/אמצעי"), ובטופס ההתנדבות הערוץ נכנס לגיליון ומופיע כאן בדשבורד עם הסימן 🔗.</p>
+      <label className="block"><span className="mb-1 block text-sm font-medium">כתובת היעד (טופס ההתנדבות או דף התרומה)</span>
+        <input value={url} onChange={(e) => setUrl(e.target.value)} dir="ltr" placeholder="https://..." className={field} /></label>
+      <label className="block"><span className="mb-1 block text-sm font-medium">ערוץ הפרסום</span>
+        <select value={channel} onChange={(e) => setChannel(e.target.value)} className={field}>{CHANNELS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></label>
+      <label className="block"><span className="mb-1 block text-sm font-medium">שם קמפיין (לא חובה)</span>
+        <input value={campaign} onChange={(e) => setCampaign(e.target.value)} placeholder="למשל: גיוס חורף" className={field} /></label>
+      <label className="block"><span className="mb-1 block text-sm font-medium">רק לטופס Google: מספר השאלה "מקור" (לא חובה)</span>
+        <input value={entry} onChange={(e) => setEntry(e.target.value)} dir="ltr" inputMode="numeric" placeholder="123456789" className={field} />
+        <span className="mt-1 block text-xs text-gray-500">בטופס: מוסיפים שאלת טקסט קצר בשם "מקור". ואז ⋮ ← "קבל קישור למילוי מראש", ממלאים ערך כלשהו, ומעתיקים מהקישור את המספר שאחרי entry.</span></label>
+      {link ? (
+        <div className="rounded-xl border border-gray-200 bg-white p-3">
+          <div className="mb-2 break-all text-sm" dir="ltr">{link}</div>
+          <button type="button" onClick={() => void copy()} className="min-h-[44px] rounded-lg bg-[#141348] px-4 text-sm font-medium text-white">{copied ? 'הועתק ✓' : 'העתק קישור'}</button>
+        </div>
+      ) : <p className="text-sm text-gray-500">הדבק כתובת כדי לקבל קישור.</p>}
     </div>
   )
 }
