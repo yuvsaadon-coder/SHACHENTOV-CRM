@@ -46,7 +46,7 @@ export function VolunteerLeadsPage() {
 
   const tabs: { k: Tab; label: string }[] = [{ k: 'dash', label: 'דשבורד' }, { k: 'list', label: 'פניות' }, { k: 'ai', label: 'תובנות AI' }]
   const maxSrc = Math.max(1, ...s.bySource.map((x) => x.total))
-  const funnel = [['פניות', s.total], ['נוצר קשר', s.funnel.contacted], ['שובצו', s.funnel.scheduled], ['הגיעו', s.funnel.arrived]] as const
+  const funnel = [['פניות במעקב', s.trackable], ['נוצר קשר', s.funnel.contacted], ['שובצו', s.funnel.scheduled], ['הגיעו', s.funnel.arrived]] as const
 
   return (
     <div className="space-y-4" dir="rtl">
@@ -88,13 +88,14 @@ export function VolunteerLeadsPage() {
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
-              ['סך פניות', String(s.total)], ['טופלו', `${s.handled} (${pct(s.handled, s.total)})`],
+              ['סך פניות', String(s.total)], ['טופלו', `${s.handled} (${pct(s.handled, s.trackable)})`],
               ['תקועות מעל שבוע', String(s.stuck)], ['ימים עד טיפול ראשון', s.avgDaysToFirstContact == null ? '—' : String(s.avgDaysToFirstContact)],
             ].map(([k, v], i) => <div key={k} className="rounded-xl bg-white p-3 shadow-sm"><div className={`text-2xl font-bold ${i === 2 && s.stuck ? 'text-red-700' : ''}`}>{v}</div><div className="text-xs text-gray-500">{k}</div></div>)}
           </div>
 
           <section className="rounded-xl bg-white p-4 shadow-sm"><h2 className="mb-3 font-semibold">מסלול הפנייה</h2>
-            <div className="space-y-2">{funnel.map(([k, v]) => <Bar key={k} label={k} value={v} max={s.total} sub={pct(v, s.total)} />)}</div>
+            <div className="space-y-2">{funnel.map(([k, v]) => <Bar key={k} label={k} value={v} max={s.trackable} sub={pct(v, s.trackable)} />)}</div>
+            {s.total > s.trackable && <p className="mt-2 text-xs text-gray-500">{s.total - s.trackable} פניות היסטוריות נספרות במקורות ובסניפים, ולא במסלול.</p>}
             <p className="mt-2 text-xs text-gray-500">לא ענו: {s.funnel.noAnswer} · לא רלוונטי: {s.funnel.irrelevant}</p>
           </section>
 
@@ -106,7 +107,7 @@ export function VolunteerLeadsPage() {
           <section className="rounded-xl bg-white p-4 shadow-sm"><h2 className="mb-3 font-semibold">לפי סניף</h2>
             <div className="overflow-x-auto"><table className="w-full min-w-[420px] text-sm">
               <thead><tr className="text-right text-xs text-gray-500"><th className="py-1">סניף</th><th>פניות</th><th>טופלו</th><th>תקועות</th><th>הגיעו</th></tr></thead>
-              <tbody>{s.byBranch.map((b) => <tr key={b.branchId} className="border-t border-gray-100"><td className="py-2">{names.get(b.branchId) ?? b.branchId}</td><td>{b.total}</td><td>{b.handled} ({pct(b.handled, b.total)})</td><td className={b.stuck ? 'font-semibold text-red-700' : ''}>{b.stuck}</td><td>{b.arrived}</td></tr>)}</tbody>
+              <tbody>{s.byBranch.map((b) => <tr key={b.branchId} className="border-t border-gray-100"><td className="py-2">{names.get(b.branchId) ?? b.branchId}</td><td>{b.total}</td><td>{b.trackable ? `${b.handled} (${pct(b.handled, b.trackable)})` : '—'}</td><td className={b.stuck ? 'font-semibold text-red-700' : ''}>{b.stuck}</td><td>{b.arrived}</td></tr>)}</tbody>
             </table></div>
           </section>
 

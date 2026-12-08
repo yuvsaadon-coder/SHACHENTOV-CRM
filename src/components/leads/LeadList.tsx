@@ -30,7 +30,9 @@ function LeadRow({ lead, branchName, showBranch }: { lead: Lead; branchName: str
           <div className="text-xs text-gray-500">{fmtDate(lead.submittedAtMs)}{showBranch ? ` · ${branchName}` : ''}{lead.heardBucket ? ` · ${lead.heardBucket}` : ''}</div>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${isHandled(lead.status) ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{lead.status}</span>
+          {lead.historical && !isHandled(lead.status)
+            ? <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">היסטורי</span>
+            : <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${isHandled(lead.status) ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{lead.status}</span>}
           {stuck && <span className="text-xs font-medium text-red-700">⚠ תקועה מעל שבוע</span>}
           {due && <span className="text-xs font-medium text-indigo-700">📅 לבדוק אחרי חודש</span>}
         </div>
@@ -94,14 +96,14 @@ export function LeadList({ leads, branchNames, showBranch }: { leads: Lead[]; br
   const now = Date.now()
   const counts = useMemo(() => ({
     all: leads.length,
-    open: leads.filter((l) => !isHandled(l.status)).length,
+    open: leads.filter((l) => !l.historical && !isHandled(l.status)).length,
     stuck: leads.filter((l) => isStuck(l, now)).length,
     month: leads.filter((l) => monthCheckDue(l, now)).length,
-    done: leads.filter((l) => isHandled(l.status)).length,
+    done: leads.filter((l) => !l.historical && isHandled(l.status)).length,
   }), [leads, now])
   const shown = leads.filter((l) => {
-    if (filter === 'open' && isHandled(l.status)) return false
-    if (filter === 'done' && !isHandled(l.status)) return false
+    if (filter === 'open' && (l.historical || isHandled(l.status))) return false
+    if (filter === 'done' && (l.historical || !isHandled(l.status))) return false
     if (filter === 'stuck' && !isStuck(l, now)) return false
     if (filter === 'month' && !monthCheckDue(l, now)) return false
     const t = q.trim()

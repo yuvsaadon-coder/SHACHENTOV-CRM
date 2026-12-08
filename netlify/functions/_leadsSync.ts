@@ -31,7 +31,7 @@ function locateRow(rows: unknown[][], cols: ColumnMap, l: LeadDoc): number | nul
   return null
 }
 
-export async function syncSource(db: Firestore, id: string, src: SourceDoc, sinceMs: number): Promise<SyncResult> {
+export async function syncSource(db: Firestore, id: string, src: SourceDoc, sinceMs: number, historical = false): Promise<SyncResult> {
   const out: SyncResult = { source: src.label || id, ok: false, added: 0, updated: 0, written: 0 }
   try {
     const title = src.sheetTitle || (await sheetTitle(src.spreadsheetId, src.gid))
@@ -69,8 +69,9 @@ export async function syncSource(db: Firestore, id: string, src: SourceDoc, sinc
       if (!prev) {
         batch.set(ref, {
           ...base, name: l.name, phone: l.phone, email: l.email, interests: l.interests, hasCar: l.hasCar, heard: l.heard, heardBucket: l.heardBucket,
-          sheetNote: l.sheetNote, status: DEFAULT_STATUS, handled: false, note: DEFAULT_NOTE, statusHistory: [{ status: DEFAULT_STATUS, atMs: Date.now(), by: 'מערכת' }],
-          arrivedAtMs: null, monthCheck: null, createdAtMs: Date.now(), updatedAtMs: Date.now(), sheetWrittenAtMs: 0,
+          sheetNote: l.sheetNote, status: DEFAULT_STATUS, handled: false, note: historical ? '' : DEFAULT_NOTE, statusHistory: historical ? [] : [{ status: DEFAULT_STATUS, atMs: Date.now(), by: 'מערכת' }],
+          // history is for analysis only: not tracked, never flagged as stuck, never written back to the sheet
+          historical, arrivedAtMs: null, monthCheck: null, createdAtMs: Date.now(), updatedAtMs: historical ? 0 : Date.now(), sheetWrittenAtMs: 0,
         })
         out.added++
       } else {
@@ -115,14 +116,14 @@ export async function syncSource(db: Firestore, id: string, src: SourceDoc, sinc
 }
 
 /** First run for a source reads the last two weeks; later runs read since the last sync (with a few days of overlap). */
-export async function runLeadsSync(db: Firestore, opts: { days?: number } = {}): Promise<SyncResult[]> {
+export async function runLeadsSync(db: Firestore, opts: { days?: number; historical?: boolean } = {}): Promise<SyncResult[]> {
   const snap = await db.collection('lead_sources').get()
   const results: SyncResult[] = []
   for (const d of snap.docs) {
     const s = d.data() as SourceDoc
     if (s.enabled === false || !s.spreadsheetId) continue
     const since = opts.days != null ? Date.now() - opts.days * DAY : s.lastSyncAtMs ? s.lastSyncAtMs - 5 * DAY : Date.now() - 14 * DAY
-    results.push(await syncSource(db, d.id, s, since))
+    results.push(await syncSource(db, d.id, s, since, !!opts.historical))
   }
   void FieldValue
   return results

@@ -69,6 +69,7 @@ describe('lead statistics', () => {
     ]
     const s = computeStats(leads, 90, now)
     expect(s.total).toBe(3)
+    expect(s.trackable).toBe(3)
     expect(s.handled).toBe(2)
     expect(s.stuck).toBe(1)
     expect(s.funnel).toMatchObject({ contacted: 2, arrived: 1, noAnswer: 1 })
@@ -76,5 +77,17 @@ describe('lead statistics', () => {
     expect(s.avgDaysToFirstContact).toBe(1.5)
     expect(s.month).toEqual({ due: 1, continued: 1, stopped: 0, unchecked: 0 })
     expect(computeStats(leads, 90, now, 'b2').total).toBe(1)
+  })
+})
+
+describe('imported history', () => {
+  const now = Date.UTC(2026, 11, 8)
+  it('counts by source and branch but is never stuck, handled or in the funnel', () => {
+    const old = { branchId: 'b1', submittedAtMs: now - 100 * DAY, status: 'הועבר לרכז', heardBucket: 'פייסבוק', historical: true }
+    expect(isStuck(old, now)).toBe(false)
+    const s = computeStats([old, old, { branchId: 'b1', submittedAtMs: now - DAY, status: 'נוצר קשר', heardBucket: 'פייסבוק' }], 365, now)
+    expect(s).toMatchObject({ total: 3, trackable: 1, handled: 1, stuck: 0 })
+    expect(s.bySource[0]).toMatchObject({ source: 'פייסבוק', total: 3 })
+    expect(s.byBranch[0]).toMatchObject({ total: 3, trackable: 1 })
   })
 })

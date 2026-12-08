@@ -24,6 +24,7 @@ export interface Lead {
   monthCheck?: 'continued' | 'stopped' | null
   updatedAtMs?: number
   updatedBy?: string
+  historical?: boolean
 }
 
 /** HQ: all inquiries. Coordinator: pass their branch ids (Firestore allows at most 30 in one query). */
