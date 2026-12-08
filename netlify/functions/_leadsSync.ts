@@ -41,15 +41,18 @@ export async function syncSource(db: Firestore, id: string, src: SourceDoc, sinc
     // our columns: create the headers (to the right of everything else) when they do not exist yet
     let cols = mapColumns((rows[0] ?? []).map((h) => String(h ?? '')))
     const missing = CRM_COLUMNS.filter((_, i) => Object.values(cols.crm)[i] < 0)
+    let canWrite = true
     if (missing.length > 0) {
-      const start = Math.max((rows[0] ?? []).length, 0)
-      const hdr = CRM_COLUMNS.map((c, i) => ({ c, i })).filter(({ i }) => Object.values(cols.crm)[i] < 0)
       // keep the five columns together, in order, starting at the first free column
-      const first = start
-      await writeCells(src.spreadsheetId, title, [{ range: `${colLetter(first)}1:${colLetter(first + CRM_COLUMNS.length - 1)}1`, values: [CRM_COLUMNS.slice() as unknown[]] }])
-      void hdr
-      rows = await readRows(src.spreadsheetId, title)
-      cols = mapColumns((rows[0] ?? []).map((h) => String(h ?? '')))
+      const first = Math.max((rows[0] ?? []).length, 0)
+      try {
+        await writeCells(src.spreadsheetId, title, [{ range: `${colLetter(first)}1:${colLetter(first + CRM_COLUMNS.length - 1)}1`, values: [CRM_COLUMNS.slice() as unknown[]] }])
+        rows = await readRows(src.spreadsheetId, title)
+        cols = mapColumns((rows[0] ?? []).map((h) => String(h ?? '')))
+      } catch {
+        // a sheet shared as "viewer": still read it (the dashboard works), just do not write the follow-up back
+        canWrite = false
+      }
     }
 
     const { leads } = parseRows(id, rows, sinceMs)
@@ -83,7 +86,7 @@ export async function syncSource(db: Firestore, id: string, src: SourceDoc, sinc
     await flush()
 
     // write follow-up back: new leads and any lead changed in the CRM since it was last written
-    const pending = await db.collection('volunteer_leads').where('sourceId', '==', id).get()
+    const pending = canWrite ? await db.collection('volunteer_leads').where('sourceId', '==', id).get() : { docs: [] as FirebaseFirestore.QueryDocumentSnapshot[] }
     const writes: CellWrite[] = []
     const marks: { id: string }[] = []
     for (const d of pending.docs) {
@@ -106,7 +109,7 @@ export async function syncSource(db: Firestore, id: string, src: SourceDoc, sinc
       await b.commit()
     }
     out.written = writes.length
-    await db.collection('lead_sources').doc(id).set({ lastSyncAtMs: Date.now(), lastSyncOk: true, lastError: null, sheetTitle: title }, { merge: true })
+    await db.collection('lead_sources').doc(id).set({ lastSyncAtMs: Date.now(), lastSyncOk: true, lastError: canWrite ? null : 'הגיליון משותף לקריאה בלבד — המעקב לא נכתב בחזרה אליו', readOnly: !canWrite, sheetTitle: title }, { merge: true })
     out.ok = true
   } catch (e) {
     out.error = e instanceof Error ? e.message : String(e)
