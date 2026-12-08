@@ -77,5 +77,19 @@ export function useLeadActions() {
     try { const r = await post<{ results?: { source: string; ok: boolean; added: number; written: number; error?: string }[] }>('leads-sync-run', await token(), { days }); return { ok: r.ok, error: r.data.error, results: r.data.results ?? [] } }
     finally { setBusy(false) }
   }
-  return { update, insights, syncNow, busy }
+  const siteStats = async (days: number) => {
+    setBusy(true)
+    try {
+      const r = await post<SiteStats>('site-analytics', await token(), { days })
+      return { ok: r.ok, error: r.data.error, data: r.ok ? (r.data as SiteStats) : undefined }
+    } finally { setBusy(false) }
+  }
+  return { update, insights, syncNow, siteStats, busy }
+}
+
+export interface SiteStats {
+  days: number
+  sources: { source: string; sessions: number; users: number }[]
+  donationPage: { source: string; views: number }[]
+  outbound: { domain: string; source: string; clicks: number }[]
 }

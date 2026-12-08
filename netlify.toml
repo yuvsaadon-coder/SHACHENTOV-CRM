@@ -29,6 +29,8 @@
   timeout = 26
 [functions."leads-insights"]
   timeout = 26
+[functions."site-analytics"]
+  timeout = 26
 [functions."leads-update"]
   timeout = 26
 

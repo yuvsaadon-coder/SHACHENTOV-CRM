@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useToast } from '../context/ToastContext'
 import { useAllBranches } from '../hooks/useBranch'
-import { useLeadActions, useLeads } from '../hooks/useLeads'
+import { useLeadActions, useLeads, type SiteStats } from '../hooks/useLeads'
 import { LeadList } from '../components/leads/LeadList'
 import { CHANNELS, buildTrackedLink } from '../lib/trackedLinks'
 import { PERIODS, computeStats, type PeriodKey } from '../lib/leadStats'
@@ -22,7 +22,9 @@ function Bar({ value, max, label, sub }: { value: number; max: number; label: st
 export function VolunteerLeadsPage() {
   const { leads, loading, error } = useLeads()
   const { branches } = useAllBranches()
-  const { insights, syncNow, busy } = useLeadActions()
+  const { insights, syncNow, siteStats, busy } = useLeadActions()
+  const [site, setSite] = useState<SiteStats | null>(null)
+  const [siteErr, setSiteErr] = useState('')
   const { toast } = useToast()
   const [tab, setTab] = useState<Tab>('dash')
   const [period, setPeriod] = useState<PeriodKey>('90')
@@ -37,6 +39,12 @@ export function VolunteerLeadsPage() {
     const r = await insights(days)
     if (!r.ok) { toast(r.error ?? 'הניתוח נכשל', 'error'); return }
     setAiText(r.text ?? ''); setAiNote(r.truncated ? 'התשובה נקטעה — נסה שוב או בחר תקופה קצרה יותר.' : '')
+  }
+  const loadSite = async () => {
+    setSiteErr('')
+    const r = await siteStats(days)
+    if (!r.ok || !r.data) { setSite(null); setSiteErr(r.error ?? 'הטעינה נכשלה'); return }
+    setSite(r.data)
   }
   const pull = async (d?: number) => {
     const r = await syncNow(d)
@@ -110,6 +118,24 @@ export function VolunteerLeadsPage() {
               <thead><tr className="text-right text-xs text-gray-500"><th className="py-1">סניף</th><th>פניות</th><th>טופלו</th><th>תקועות</th><th>הגיעו</th></tr></thead>
               <tbody>{s.byBranch.map((b) => <tr key={b.branchId} className="border-t border-gray-100"><td className="py-2">{names.get(b.branchId) ?? b.branchId}</td><td>{b.total}</td><td>{b.trackable ? `${b.handled} (${pct(b.handled, b.trackable)})` : '—'}</td><td className={b.stuck ? 'font-semibold text-red-700' : ''}>{b.stuck}</td><td>{b.arrived}</td></tr>)}</tbody>
             </table></div>
+          </section>
+
+          <section className="rounded-xl bg-white p-4 shadow-sm"><h2 className="mb-1 font-semibold">תנועה באתר (Google Analytics)</h2>
+            <p className="mb-3 text-xs text-gray-500">מאיפה מגיעים לאתר, לדף התרומות, ולחיצות החוצה (JGive וטפסי הרשמה). הנתונים מתחילים להופיע כ-48 שעות אחרי חיבור האתר.</p>
+            <button type="button" disabled={busy} onClick={() => void loadSite()} className="min-h-[44px] rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium disabled:opacity-50">{site ? 'רענן' : 'טען נתוני אתר'}</button>
+            {siteErr && <p role="alert" className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{siteErr}</p>}
+            {site && (
+              <div className="mt-3 space-y-4 text-sm">
+                {site.sources.length === 0 ? <p className="text-gray-500">עדיין אין נתונים לתקופה הזו.</p> : <>
+                  <div><h3 className="mb-1 font-medium">מקורות כניסה (כניסות)</h3>
+                    <div className="space-y-2">{site.sources.map((x) => <Bar key={x.source} label={x.source} value={x.sessions} max={Math.max(...site.sources.map((y) => y.sessions))} />)}</div></div>
+                  <div><h3 className="mb-1 font-medium">צפיות בדף התרומות, לפי מקור</h3>
+                    {site.donationPage.length === 0 ? <p className="text-gray-500">אין צפיות בדף התרומות בתקופה.</p> : <div className="space-y-2">{site.donationPage.map((x) => <Bar key={x.source} label={x.source} value={x.views} max={Math.max(...site.donationPage.map((y) => y.views))} />)}</div>}</div>
+                  <div><h3 className="mb-1 font-medium">לחיצות על קישורים החוצה</h3>
+                    {site.outbound.length === 0 ? <p className="text-gray-500">אין לחיצות בתקופה.</p> : <ul className="space-y-1">{site.outbound.map((x, i) => <li key={i} className="flex justify-between gap-2"><span className="truncate" dir="ltr">{x.domain}</span><span className="shrink-0 text-gray-600">{x.source} · {x.clicks}</span></li>)}</ul>}</div>
+                </>}
+              </div>
+            )}
           </section>
 
           <section className="rounded-xl bg-white p-4 shadow-sm"><h2 className="mb-1 font-semibold">האם המשיכו להגיע אחרי חודש?</h2>
