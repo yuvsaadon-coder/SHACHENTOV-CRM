@@ -3,40 +3,46 @@ import { canManageVoting } from '../../lib/votingAccess'
 import { NavLink, useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { DOMAIN_LABELS, DOMAINS, type Domain } from '../../types'
+import { focusPaths } from '../../lib/roleFocus'
 
 interface NavItem { to: string; label: string; icon: string; adminOnly: boolean; hqOnly?: boolean; votingOnly?: boolean }
 interface NavGroup { title: string; items: NavItem[] }
 
 const navGroups: NavGroup[] = [
   {
-    title: 'משימות',
+    title: 'העבודה שלי',
     items: [
       { to: '/tasks', label: 'משימות', icon: '✅', adminOnly: false },
       { to: '/my-tasks', label: 'משימות אישיות', icon: '📌', adminOnly: false },
-      { to: '/reports', label: 'דיווחים רבעוניים', icon: '📈', adminOnly: false },
-      { to: '/admin/report-questions', label: 'עריכת שאלות דיווח', icon: '📝', adminOnly: true },
-      { to: '/admin/branches', label: 'פורטל רכזים', icon: '📋', adminOnly: true },
-      { to: '/volunteer-leads', label: 'פניות מתנדבים', icon: '🙋', adminOnly: false },
-      { to: '/voting', label: 'סל המזון', icon: '🧺', adminOnly: false, votingOnly: true },
+      { to: '/reports', label: 'דיווחי רכזים', icon: '📈', adminOnly: false },
     ],
   },
   {
-    title: 'תפקידים',
+    title: 'סניפים ומתנדבים',
+    items: [
+      { to: '/volunteer-leads', label: 'פניות מתנדבים', icon: '🙋', adminOnly: false },
+      { to: '/voting', label: 'סל המזון', icon: '🧺', adminOnly: false, votingOnly: true },
+      { to: '/branches', label: 'סניפים', icon: '🏪', adminOnly: false },
+      { to: '/admin/branches', label: 'ניהול סניפים וקישורי רכזים', icon: '📋', adminOnly: true },
+      { to: '/admin/report-questions', label: 'שאלות לדיווח רכזים', icon: '📝', adminOnly: true },
+    ],
+  },
+  {
+    title: 'אנשים וארגון',
     items: [
       { to: '/roles', label: 'איוש תפקידים', icon: '🏢', adminOnly: false },
       { to: '/orgchart', label: 'מבנה ארגוני', icon: '🌳', adminOnly: false },
       { to: '/contacts', label: 'אנשי קשר', icon: '👥', adminOnly: false },
-      { to: '/branches', label: 'סניפים', icon: '🏪', adminOnly: false },
     ],
   },
   {
-    title: 'מאגר ידע',
+    title: 'ידע ומסמכים',
     items: [
-      { to: '/hq-knowledge', label: 'מאגר ידע מטה', icon: '🗃️', adminOnly: false },
+      { to: '/hq-knowledge', label: 'נהלים, חפיפות ומסמכים', icon: '🗃️', adminOnly: false },
       { to: '/partners-suppliers', label: 'שותפים וספקים', icon: '🤝', adminOnly: false },
-      { to: '/knowledge', label: 'ספריית ידע', icon: '📚', adminOnly: false },
-      { to: '/hq-chat', label: "צ'אטבוט מטה", icon: '🤖', adminOnly: false },
-      { to: '/admin/knowledge', label: 'ניהול ספרייה', icon: '📖', adminOnly: true },
+      { to: '/knowledge', label: 'מחקר מקצועי', icon: '📚', adminOnly: false },
+      { to: '/hq-chat', label: 'שאל את הבוט', icon: '🤖', adminOnly: false },
+      { to: '/admin/knowledge', label: 'ניהול מחקר מקצועי', icon: '📖', adminOnly: true },
     ],
   },
   {
@@ -48,6 +54,8 @@ const navGroups: NavGroup[] = [
     ],
   },
 ]
+
+const FOCUS_TITLE = 'הפריטים שלי'
 
 interface Props {
   onClose?: () => void
@@ -63,7 +71,11 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse }: Props)
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
-      return raw ? new Set(JSON.parse(raw) as string[]) : new Set()
+      if (raw) return new Set(JSON.parse(raw) as string[])
+      // first visit: someone with a work domain sees "my items" open and the rest folded (one click away)
+      return domain && focusPaths(domain).length > 0 && appUser?.role !== 'admin'
+        ? new Set([...navGroups.map((g) => g.title), 'תחומים'])
+        : new Set()
     } catch {
       return new Set()
     }
@@ -86,7 +98,17 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse }: Props)
 
   const isAdmin = appUser?.role === 'admin'
   const isHQ = access === 'hq' || access === 'admin'
-  const visibleGroups = navGroups
+  const allowed = (item: NavItem) => {
+    if (item.adminOnly && !isAdmin) return false
+    if (item.hqOnly && !isHQ) return false
+    if (item.votingOnly && !canManageVoting(access, domain)) return false
+    return true
+  }
+  const focus = isAdmin ? [] : focusPaths(domain)
+  const focusItems = focus
+    .map((to) => navGroups.flatMap((g) => g.items).find((i) => i.to === to))
+    .filter((i): i is NavItem => !!i && allowed(i))
+  const visibleGroups = [...(focusItems.length > 0 ? [{ title: FOCUS_TITLE, items: focusItems }] : []), ...navGroups]
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {

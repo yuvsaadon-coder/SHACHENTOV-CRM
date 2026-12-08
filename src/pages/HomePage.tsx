@@ -1,6 +1,10 @@
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Spinner } from '../components/ui/Spinner'
+import { useTasks } from '../hooks/useTasks'
+import { useLeads } from '../hooks/useLeads'
+import { isStuck } from '../lib/leadStats'
+import { focusPaths } from '../lib/roleFocus'
 
 interface NavCard {
   to: string
@@ -10,13 +14,14 @@ interface NavCard {
 }
 
 const NAV_CARDS: NavCard[] = [
+  { to: '/volunteer-leads', icon: '🙋', label: 'פניות מתנדבים' },
   { to: '/tasks',         icon: '✅', label: 'משימות'         },
   { to: '/orgchart',      icon: '🌳', label: 'מבנה ארגוני'   },
-  { to: '/hq-knowledge',  icon: '🗃️', label: 'מאגר ידע'      },
+  { to: '/hq-knowledge',  icon: '🗃️', label: 'נהלים ומסמכים'  },
   { to: '/partners-suppliers', icon: '🤝', label: 'שותפים וספקים' },
   { to: '/guide',         icon: '📘', label: 'מדריך למשתמש'  },
-  { to: '/hq-chat',       icon: '🤖', label: "צ'אטבוט"        },
-  { to: '/reports',       icon: '📈', label: 'דיווחים'        },
+  { to: '/hq-chat',       icon: '🤖', label: 'שאל את הבוט'    },
+  { to: '/reports',       icon: '📈', label: 'דיווחי רכזים'   },
   { to: '/branches',      icon: '🏪', label: 'סניפים'         },
   { to: '/roles',         icon: '🏢', label: 'איוש תפקידים'  },
   { to: '/contacts',      icon: '👥', label: 'אנשי קשר'       },
@@ -29,7 +34,9 @@ function hebrewDate() {
 }
 
 export function HomePage() {
-  const { appUser, orgRole, logOut, loading } = useAuth()
+  const { appUser, orgRole, logOut, loading, domain } = useAuth()
+  const { tasks } = useTasks()
+  const { leads } = useLeads()
   const navigate = useNavigate()
 
   const handleLogout = async () => {
@@ -43,7 +50,23 @@ export function HomePage() {
   const roleName = orgRole?.roleName || ''
   const isAdmin = appUser?.role === 'admin'
 
-  const cards = NAV_CARDS.filter((c) => !c.adminOnly || isAdmin)
+  const all = NAV_CARDS.filter((c) => !c.adminOnly || isAdmin)
+  const focus = isAdmin ? [] : focusPaths(domain)
+  const mine = all.filter((c) => focus.includes(c.to))
+  const cards = mine.length > 0 ? mine : all
+  const rest = mine.length > 0 ? all.filter((c) => !focus.includes(c.to)) : []
+
+  // "what needs me now": open tasks of my domain that are overdue, and stuck volunteer inquiries
+  const now = Date.now()
+  const myTasks = domain ? tasks.filter((t) => t.domain === domain) : []
+  const overdue = myTasks.filter((t) => t.status !== 'בוצע' && t.endDate && t.endDate.toMillis() < now).length
+  const inProgress = myTasks.filter((t) => t.status === 'בעבודה').length
+  const stuckLeads = leads.filter((l) => isStuck(l, now)).length
+  const nowItems: { to: string; text: string; urgent: boolean }[] = [
+    ...(overdue > 0 ? [{ to: '/tasks', text: `${overdue} משימות שעבר מועדן`, urgent: true }] : []),
+    ...(inProgress > 0 ? [{ to: '/tasks', text: `${inProgress} משימות בעבודה`, urgent: false }] : []),
+    ...(stuckLeads > 0 ? [{ to: '/volunteer-leads', text: `${stuckLeads} פניות מתנדבים תקועות מעל שבוע`, urgent: true }] : []),
+  ]
 
   return (
     <div
@@ -79,8 +102,25 @@ export function HomePage() {
         )}
       </div>
 
+      {/* What needs me now */}
+      {nowItems.length > 0 && (
+        <div className="px-4 pb-4">
+          <h2 className="mb-2 px-1 text-sm font-semibold text-white/70">מה דורש אותך עכשיו</h2>
+          <ul className="space-y-2">
+            {nowItems.map((n) => (
+              <li key={n.text}>
+                <button onClick={() => navigate(n.to)} className={`flex min-h-[44px] w-full items-center justify-between rounded-xl border px-4 py-2 text-right text-sm ${n.urgent ? 'border-red-300/40 bg-red-500/15 text-white' : 'border-white/10 bg-white/10 text-white'}`}>
+                  <span>{n.urgent ? '⚠ ' : ''}{n.text}</span><span aria-hidden>‹</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Nav cards */}
       <div className="flex-1 px-4 pb-8">
+        {mine.length > 0 && <h2 className="mb-2 px-1 text-sm font-semibold text-white/70">הכלים שלך</h2>}
         <div className="grid grid-cols-2 gap-3">
           {cards.map((card) => (
             <button
@@ -93,6 +133,20 @@ export function HomePage() {
             </button>
           ))}
         </div>
+
+        {rest.length > 0 && (
+          <details className="mt-4">
+            <summary className="min-h-[44px] cursor-pointer px-1 py-2 text-sm text-white/60">כל שאר המערכת ({rest.length})</summary>
+            <div className="mt-2 grid grid-cols-2 gap-3">
+              {rest.map((card) => (
+                <button key={card.to} onClick={() => navigate(card.to)} className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-white/5 p-4 text-right transition-colors hover:bg-white/15">
+                  <span className="text-2xl">{card.icon}</span>
+                  <span className="text-sm font-medium text-white">{card.label}</span>
+                </button>
+              ))}
+            </div>
+          </details>
+        )}
 
         {isAdmin && (
           <button
